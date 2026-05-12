@@ -1,7 +1,7 @@
 // Slip — service worker
 // Cache the app shell so the tool works offline after first visit.
 
-const CACHE_VERSION = 'slip-v1';
+const CACHE_VERSION = 'slip-v2';
 
 const APP_SHELL = [
   './',
