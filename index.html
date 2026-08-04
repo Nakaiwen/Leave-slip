@@ -464,6 +464,15 @@
     flex-shrink: 0;
   }
 
+  .time-hint {
+    margin-top: 8px;
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    color: var(--ink-faint);
+    letter-spacing: 0.04em;
+  }
+
   [hidden] { display: none !important; }
 
   /* Output preview */
@@ -723,10 +732,13 @@
           <span class="time-btn-en">Custom</span>
         </button>
       </div>
-      <div class="custom-time" id="custom-time" hidden>
-        <input type="time" id="time-start" value="09:00">
-        <span class="dash">–</span>
-        <input type="time" id="time-end" value="12:00">
+      <div id="custom-time" hidden>
+        <div class="custom-time">
+          <input type="time" id="time-start" value="09:30" min="09:30" max="18:30" step="900">
+          <span class="dash">–</span>
+          <input type="time" id="time-end" value="18:30" min="09:30" max="18:30" step="900">
+        </div>
+        <div class="time-hint">上班時間 09:30 – 18:30</div>
       </div>
     </div>
 
@@ -832,7 +844,7 @@
     'Outing': [
       ['社團活動：腳踏車社／河濱公園', 'Club Activity: Cycling Club / Riverside Park'],
       ['社團活動：瑜珈社', 'Club Activity: Yoga Club'],
-      ['社團活動：台北體適能社', 'Club Activity: Taipei Fitness Club'],
+      ['社團活動-體適能社(台北內湖運動中心)', 'Club Activity: Fitness Club (Taipei Neihu Sports Center) 社團活動-體適能社(台北內湖運動中心)', '社團活動-體適能社(台北內湖運動中心)  ·  Fitness Club'],
       ['公司聚餐', 'Company Meal']
     ],
     'Official Leave': [
@@ -896,10 +908,12 @@
   function populateReasons(leaveType) {
     const list = getReasonsFor(leaveType);
     $reasonPreset.innerHTML = '';
-    list.forEach(([cn, en]) => {
+    list.forEach(([cn, en, displayLabel]) => {
       const opt = document.createElement('option');
       opt.value = en;
-      opt.textContent = `${cn}  ·  ${en}`;
+      // Third element (optional) overrides the dropdown label —
+      // used when the output value is bilingual and would be too long to show raw.
+      opt.textContent = displayLabel || `${cn}  ·  ${en}`;
       $reasonPreset.appendChild(opt);
     });
     const customOpt = document.createElement('option');
@@ -1042,6 +1056,49 @@
     return `${m}/${d}`;
   }
 
+  // ---------- Work hours (09:30 – 18:30) ----------
+  const WORK_START = '09:30';
+  const WORK_END = '18:30';
+
+  function toMinutes(hhmm) {
+    const [h, m] = hhmm.split(':').map(Number);
+    return h * 60 + m;
+  }
+
+  function toHHMM(mins) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  const MIN_MIN = toMinutes(WORK_START);
+  const MAX_MIN = toMinutes(WORK_END);
+  const STEP_MIN = 15;
+
+  function clampToWorkHours(value) {
+    if (!value) return value;
+    let mins = toMinutes(value);
+    if (isNaN(mins)) return value;
+    // Snap to the nearest 15-minute mark, then keep inside work hours
+    mins = Math.round(mins / STEP_MIN) * STEP_MIN;
+    return toHHMM(Math.min(Math.max(mins, MIN_MIN), MAX_MIN));
+  }
+
+  // Keep both inputs inside work hours and keep end >= start
+  function enforceWorkHours(changed) {
+    $timeStart.value = clampToWorkHours($timeStart.value) || WORK_START;
+    $timeEnd.value = clampToWorkHours($timeEnd.value) || WORK_END;
+
+    if (toMinutes($timeEnd.value) < toMinutes($timeStart.value)) {
+      // Push the *other* field so the user's latest edit is respected
+      if (changed === 'start') {
+        $timeEnd.value = $timeStart.value;
+      } else {
+        $timeStart.value = $timeEnd.value;
+      }
+    }
+  }
+
   function formatTime() {
     if (selectedTime !== 'custom') return selectedTime;
     const s = $timeStart.value;
@@ -1109,10 +1166,17 @@
   });
 
   // ---------- Field listeners ----------
-  [$date, $timeStart, $timeEnd, $reasonCustom].forEach(el => {
+  [$date, $reasonCustom].forEach(el => {
     el.addEventListener('input', update);
     el.addEventListener('change', update);
   });
+
+  // Custom time inputs: clamp to 09:30–18:30 and keep end >= start.
+  // Clamp on 'change' (commit) so typing isn't fought mid-entry.
+  $timeStart.addEventListener('input', update);
+  $timeEnd.addEventListener('input', update);
+  $timeStart.addEventListener('change', () => { enforceWorkHours('start'); update(); });
+  $timeEnd.addEventListener('change', () => { enforceWorkHours('end'); update(); });
 
   // ---------- Toast ----------
   let toastTimer = null;
